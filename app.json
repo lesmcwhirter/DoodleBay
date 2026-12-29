@@ -4,7 +4,7 @@
     "slug": "doodlebay",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/icon.png",
+    "icon": "./IMG_2647.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#0D0F1A"
