@@ -98,6 +98,7 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
 <script>
 const BRUSH_TOOLS = [
   { id: 'neon', label: 'Neon' },
+  { id: 'paintbrush', label: 'Paintbrush' },
   { id: 'marker', label: 'Marker' },
   { id: 'pen', label: 'Pen' },
   { id: 'pencil', label: 'Pencil' },
@@ -470,6 +471,15 @@ function drawSegment(x1, y1, x2, y2, pressure) {
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = Math.max(1.6, dynamicWidth * 0.42);
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  } else if (tool === 'paintbrush') {
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = dynamicWidth * 1.85;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = dynamicWidth * 2.45;
+    ctx.beginPath(); ctx.moveTo(x1 + 1.5, y1 + 1.5); ctx.lineTo(x2 + 1.5, y2 + 1.5); ctx.stroke();
   } else if (tool === 'marker') {
     ctx.globalAlpha = 0.55;
     ctx.strokeStyle = color;
