@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, SafeAreaView, Platform, Alert } from 'react-native';
 import { WebView } from 'react-native-webview';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 const DOODLEBAY_HTML = `<!DOCTYPE html>
@@ -9,7 +9,7 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>DoodleBay</title>
+<title>NeonDoodle Studio</title>
 <style>
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body {
@@ -19,19 +19,18 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
     overflow: hidden; display: flex; flex-direction: column;
   }
   .header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 12px; background: #141726; flex-shrink: 0; gap: 6px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    padding: 6px 10px; background: #141726; flex-shrink: 0; gap: 6px;
   }
-  .brand-title { font-size: 20px; font-weight: 900; color: #00F5D4; letter-spacing: 0.4px; line-height: 1.1; }
+  .brand-title { font-size: 17px; font-weight: 900; color: #00F5D4; letter-spacing: 0.3px; line-height: 1.1; }
   .brand-sub { font-size: 10px; color: #94A3B8; font-weight: 600; }
-  .pill-row { display: flex; gap: 5px; align-items: center; }
+  .pill-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
   .pill {
-    border: none; border-radius: 12px; padding: 5px 9px;
+    border: none; border-radius: 11px; padding: 5px 9px;
     background: #1E2235; color: #CBD5E1; font-size: 11px; font-weight: 700; cursor: pointer;
   }
   .pill.active-teal { background: #00F5D4; color: #0D0F1A; }
   .pill.active-pink { background: #FF2A85; color: #FFFFFF; }
-  .pill.active-yellow { background: #FEE440; color: #0D0F1A; }
   .btn-save { background: #00F5D4; color: #0D0F1A; font-weight: 800; }
   .btn-share { background: #9B5DE5; color: #FFFFFF; font-weight: 700; }
   .btn-undo { background: #252A42; border: 1.5px solid #00F5D4; color: #FFFFFF; font-weight: 700; }
@@ -62,13 +61,13 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
   .sticker-btn.active { background: #FEE440; transform: scale(1.1); }
   .palette-bar {
     display: flex; align-items: center; gap: 9px;
-    padding: 8px 12px 10px; background: #0F121E;
+    padding: 7px 12px 9px; background: #0F121E;
     border-top: 1px solid #232840; overflow-x: auto; flex-shrink: 0;
     scrollbar-width: none;
   }
   .palette-bar::-webkit-scrollbar { display: none; }
   .swatch {
-    width: 36px; height: 36px; border-radius: 18px; border: 2px solid #2E344E; flex-shrink: 0;
+    width: 34px; height: 34px; border-radius: 17px; border: 2px solid #2E344E; flex-shrink: 0;
   }
   .swatch.selected { border: 3.5px solid #FFFFFF; transform: scale(1.12); }
 </style>
@@ -76,16 +75,16 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
 <body>
   <div class="header">
     <div>
-      <div class="brand-title">DoodleBay</div>
-      <div class="brand-sub">Neon &amp; Sketch Studio</div>
+      <div class="brand-title">NeonDoodle Studio</div>
+      <div class="brand-sub">Glow &amp; Sketch Pad</div>
     </div>
-    <div class="pill-row" id="themeRow"></div>
     <div class="pill-row">
       <button class="pill btn-save" id="btnSave">Save</button>
       <button class="pill btn-share" id="btnShare">Share</button>
       <button class="pill btn-undo" id="btnUndo">Undo</button>
       <button class="pill btn-clear" id="btnClear">Clear</button>
     </div>
+    <div class="pill-row" id="themeRow" style="width: 100%;"></div>
   </div>
 
   <div class="canvas-wrap" id="canvasWrap">
@@ -161,15 +160,42 @@ let brushSize = 7;
 let color = '#00F5D4';
 let theme = CANVAS_THEMES[0];
 let activeStamp = null;
-let history = [];
 let isDrawing = false;
 let lastX = 0;
 let lastY = 0;
 
+// Separate saved state & undo stack per canvas mode (Midnight, Paper, Dot Grid)
+const boardStates = { midnight: null, white: null, grid: null };
+const boardHistory = { midnight: [], white: [], grid: [] };
+
 const canvas = document.getElementById('canvas');
+const canvasWrap = document.getElementById('canvasWrap');
 const ctx = canvas.getContext('2d');
-canvas.width = 1200;
-canvas.height = 1200;
+
+function syncCanvasResolution(preserveDrawing) {
+  const rect = canvasWrap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 2, 3);
+  const targetW = Math.max(300, Math.round(rect.width * dpr));
+  const targetH = Math.max(300, Math.round(rect.height * dpr));
+  if (canvas.width === targetW && canvas.height === targetH) return;
+
+  let snapshot = null;
+  if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
+    snapshot = canvas.toDataURL('image/png');
+  }
+  canvas.width = targetW;
+  canvas.height = targetH;
+  paintBackground(theme);
+
+  if (snapshot) {
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      boardStates[theme.id] = canvas.toDataURL('image/png');
+    };
+    img.src = snapshot;
+  }
+}
 
 function paintBackground(selectedTheme) {
   ctx.save();
@@ -179,10 +205,11 @@ function paintBackground(selectedTheme) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (selectedTheme.id === 'grid') {
     ctx.fillStyle = '#CBD5E1';
-    for (let y = 28; y < canvas.height; y += 34) {
-      for (let x = 28; x < canvas.width; x += 34) {
+    const step = 42;
+    for (let y = step; y < canvas.height; y += step) {
+      for (let x = step; x < canvas.width; x += step) {
         ctx.beginPath();
-        ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -190,8 +217,32 @@ function paintBackground(selectedTheme) {
   ctx.restore();
 }
 
+function saveCurrentBoard() {
+  boardStates[theme.id] = canvas.toDataURL('image/png');
+}
+
 function pushHistory() {
-  history = [...history.slice(-14), canvas.toDataURL('image/png')];
+  const current = canvas.toDataURL('image/png');
+  boardHistory[theme.id] = [...boardHistory[theme.id].slice(-14), current];
+}
+
+function switchBoard(nextTheme) {
+  if (nextTheme.id === theme.id) return;
+  saveCurrentBoard();
+  theme = nextTheme;
+  canvasWrap.style.background = nextTheme.bg;
+  paintBackground(nextTheme);
+
+  const saved = boardStates[nextTheme.id];
+  if (saved) {
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = saved;
+  }
+  renderControls();
 }
 
 function renderControls() {
@@ -201,13 +252,7 @@ function renderControls() {
     const btn = document.createElement('button');
     btn.className = 'pill' + (theme.id === item.id ? ' active-teal' : '');
     btn.textContent = item.label;
-    btn.onclick = () => {
-      theme = item;
-      document.getElementById('canvasWrap').style.background = item.bg;
-      pushHistory();
-      paintBackground(item);
-      renderControls();
-    };
+    btn.onclick = () => switchBoard(item);
     themeRow.appendChild(btn);
   });
 
@@ -401,6 +446,7 @@ function stampAtPoint(x, y) {
     ctx.stroke();
   }
   ctx.restore();
+  saveCurrentBoard();
 }
 
 function drawSegment(x1, y1, x2, y2, pressure) {
@@ -466,18 +512,28 @@ canvas.addEventListener('pointermove', e => {
 });
 
 canvas.addEventListener('pointerup', e => {
-  isDrawing = false;
+  if (isDrawing) {
+    isDrawing = false;
+    saveCurrentBoard();
+  }
   try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
 });
-canvas.addEventListener('pointercancel', () => { isDrawing = false; });
+canvas.addEventListener('pointercancel', () => {
+  if (isDrawing) {
+    isDrawing = false;
+    saveCurrentBoard();
+  }
+});
 
 document.getElementById('btnUndo').onclick = () => {
-  if (history.length === 0) return;
-  const last = history.pop();
+  const stack = boardHistory[theme.id];
+  if (!stack || stack.length === 0) return;
+  const last = stack.pop();
   const img = new Image();
   img.onload = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    saveCurrentBoard();
   };
   img.src = last;
 };
@@ -485,6 +541,7 @@ document.getElementById('btnUndo').onclick = () => {
 document.getElementById('btnClear').onclick = () => {
   pushHistory();
   paintBackground(theme);
+  saveCurrentBoard();
 };
 
 function sendImageToNative(action) {
@@ -493,7 +550,7 @@ function sendImageToNative(action) {
     window.ReactNativeWebView.postMessage(JSON.stringify({ action, dataUrl }));
   } else {
     const link = document.createElement('a');
-    link.download = 'DoodleBay-' + Date.now() + '.png';
+    link.download = 'NeonDoodle-' + Date.now() + '.png';
     link.href = dataUrl;
     link.click();
   }
@@ -502,8 +559,11 @@ function sendImageToNative(action) {
 document.getElementById('btnSave').onclick = () => sendImageToNative('save');
 document.getElementById('btnShare').onclick = () => sendImageToNative('share');
 
-paintBackground(theme);
-renderControls();
+window.addEventListener('resize', () => syncCanvasResolution(true));
+requestAnimationFrame(() => {
+  syncCanvasResolution(false);
+  renderControls();
+});
 </script>
 </body>
 </html>`;
@@ -515,7 +575,7 @@ export default function App() {
       if (!payload?.dataUrl) return;
 
       const base64Data = payload.dataUrl.replace(/^data:image\/png;base64,/, '');
-      const fileUri = `${FileSystem.cacheDirectory}DoodleBay-${Date.now()}.png`;
+      const fileUri = `${FileSystem.cacheDirectory}NeonDoodle-${Date.now()}.png`;
       await FileSystem.writeAsStringAsync(fileUri, base64Data, {
         encoding: FileSystem.EncodingType.Base64,
       });
@@ -523,11 +583,11 @@ export default function App() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'image/png',
-          dialogTitle: 'Save or Share Your DoodleBay Creation',
+          dialogTitle: 'Save or Share Your NeonDoodle Creation',
           UTI: 'public.png',
         });
       } else {
-        Alert.alert('Saved', 'Your DoodleBay artwork is ready!');
+        Alert.alert('Saved', 'Your NeonDoodle artwork is ready!');
       }
     } catch (error) {
       Alert.alert('Oops', 'Could not export image. Please try again.');
@@ -540,7 +600,7 @@ export default function App() {
         <iframe
           srcDoc={DOODLEBAY_HTML}
           style={{ flex: 1, width: '100%', height: '100%', border: 'none' }}
-          title="DoodleBay"
+          title="NeonDoodle Studio"
         />
       </SafeAreaView>
     );
