@@ -18,9 +18,10 @@ const DOODLEBAY_HTML = `<!DOCTYPE html>
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow: hidden; display: flex; flex-direction: column;
   }
-  .header {
+    .header {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    padding: 6px 10px; background: #141726; flex-shrink: 0; gap: 6px;
+    padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+    background: #141726; flex-shrink: 0; gap: 6px;
   }
   .brand-title { font-size: 17px; font-weight: 900; color: #00F5D4; letter-spacing: 0.3px; line-height: 1.1; }
   .brand-sub { font-size: 10px; color: #94A3B8; font-weight: 600; }
@@ -180,8 +181,10 @@ function syncCanvasResolution(preserveDrawing) {
   const targetH = Math.max(300, Math.round(rect.height * dpr));
   if (canvas.width === targetW && canvas.height === targetH) return;
 
+  const oldW = canvas.width;
+  const oldH = canvas.height;
   let snapshot = null;
-  if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
+  if (preserveDrawing && oldW > 0 && oldH > 0) {
     snapshot = canvas.toDataURL('image/png');
   }
   canvas.width = targetW;
@@ -191,7 +194,12 @@ function syncCanvasResolution(preserveDrawing) {
   if (snapshot) {
     const img = new Image();
     img.onload = () => {
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const scale = Math.min(targetW / oldW, targetH / oldH);
+      const drawW = oldW * scale;
+      const drawH = oldH * scale;
+      const offsetX = (targetW - drawW) / 2;
+      const offsetY = (targetH - drawH) / 2;
+      ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
       boardStates[theme.id] = canvas.toDataURL('image/png');
     };
     img.src = snapshot;
@@ -202,18 +210,16 @@ function paintBackground(selectedTheme) {
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   ctx.shadowBlur = 0;
-  ctx.fillStyle = selectedTheme.bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (selectedTheme.id === 'grid') {
-    ctx.fillStyle = '#CBD5E1';
-    const step = 42;
-    for (let y = step; y < canvas.height; y += step) {
-      for (let x = step; x < canvas.width; x += step) {
-        ctx.beginPath();
-        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvasWrap.style.backgroundColor = '#F7F8FC';
+    canvasWrap.style.backgroundImage = 'radial-gradient(#7C89A0 1.6px, transparent 1.6px)';
+    canvasWrap.style.backgroundSize = '22px 22px';
+  } else {
+    canvasWrap.style.backgroundImage = 'none';
+    canvasWrap.style.backgroundColor = selectedTheme.bg;
+    ctx.fillStyle = selectedTheme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.restore();
 }
@@ -456,8 +462,13 @@ function drawSegment(x1, y1, x2, y2, pressure) {
   ctx.lineJoin = 'round';
   const dynamicWidth = Math.max(1.8, brushSize * (0.65 + pressure * 0.95));
 
-  if (tool === 'eraser') {
-    ctx.strokeStyle = theme.bg;
+    if (tool === 'eraser') {
+    if (theme.id === 'grid') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+    } else {
+      ctx.strokeStyle = theme.bg;
+    }
     ctx.lineWidth = brushSize * 2.4;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   } else if (tool === 'neon') {
@@ -466,7 +477,6 @@ function drawSegment(x1, y1, x2, y2, pressure) {
     ctx.strokeStyle = color;
     ctx.lineWidth = dynamicWidth * 1.3;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-
     ctx.shadowBlur = brushSize * 0.85;
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = Math.max(1.6, dynamicWidth * 0.42);
@@ -555,7 +565,26 @@ document.getElementById('btnClear').onclick = () => {
 };
 
 function sendImageToNative(action) {
-  const dataUrl = canvas.toDataURL('image/png');
+  let exportCanvas = canvas;
+  if (theme.id === 'grid') {
+    exportCanvas = document.createElement('canvas');
+    exportCanvas.width = canvas.width;
+    exportCanvas.height = canvas.height;
+    const ectx = exportCanvas.getContext('2d');
+    ectx.fillStyle = '#F7F8FC';
+    ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    ectx.fillStyle = '#7C89A0';
+    const step = 42;
+    for (let y = step; y < exportCanvas.height; y += step) {
+      for (let x = step; x < exportCanvas.width; x += step) {
+        ectx.beginPath();
+        ectx.arc(x, y, 3.6, 0, Math.PI * 2);
+        ectx.fill();
+      }
+    }
+    ectx.drawImage(canvas, 0, 0);
+  }
+  const dataUrl = exportCanvas.toDataURL('image/png');
   if (window.ReactNativeWebView) {
     window.ReactNativeWebView.postMessage(JSON.stringify({ action, dataUrl }));
   } else {
@@ -565,6 +594,7 @@ function sendImageToNative(action) {
     link.click();
   }
 }
+
 
 document.getElementById('btnSave').onclick = () => sendImageToNative('save');
 document.getElementById('btnShare').onclick = () => sendImageToNative('share');

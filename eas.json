@@ -1,0 +1,28 @@
+{
+  "cli": {
+    "version": ">= 28.5.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal"
+    },
+    "production": {
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6853761539",
+        "ascApiKeyPath": "./AuthKey_M845ZCNP9A.p8",
+        "ascApiKeyId": "M845ZCNP9A",
+        "ascApiKeyIssuerId": "4edc88e2-40b0-4790-bfdd-3ed60f0c9ad7"
+      }
+    }
+  }
+}

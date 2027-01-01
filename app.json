@@ -4,7 +4,7 @@
     "slug": "doodlebay",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./Icon.png.PNG",
+    "icon": "./icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#0D0F1A"
@@ -13,9 +13,15 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.lesmcwhirter.doodlebay",
       "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "DoodleBay saves your finished neon and sketch doodles to your photo library."
+        "NSPhotoLibraryAddUsageDescription": "DoodleBay saves your finished neon and sketch doodles to your photo library.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
-    "plugins": []
+    "plugins": [],
+    "extra": {
+      "eas": {
+        "projectId": "10752f08-0484-4fa6-9467-548dde4f1e15"
+      }
+    }
   }
 }
